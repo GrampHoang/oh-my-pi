@@ -102,6 +102,8 @@ export interface ExtractEmbeddedAddonInput {
 /**
  * Decompress the manifest addon to its `embedded-<hash>/<filename>` path unless that build is already there; returns the path written, or null when nothing was written.
  * Creates and touches `targetDir` and the `embedded-<hash>` directory first; failing that (read-only or foreign-owned directory) throws only if the addon is missing.
+ * A cached file is reused on size alone. A new extraction throws if the decompressed bytes or the written temp file do not match the manifest's size or hash.
+ * If rename loses to another process, the existing file is accepted only when its hash matches.
  */
 export function extractEmbeddedAddon(input: ExtractEmbeddedAddonInput): string | null;
 

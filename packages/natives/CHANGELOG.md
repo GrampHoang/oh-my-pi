@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Standalone omp now rejects a corrupted native addon on extraction instead of caching it for later starts ([#23765](https://github.com/can1357/oh-my-pi/issues/23765)).
 - Fixed a background job that outlives the command that started it sometimes finishing with its last output missing.
 - Fixed an EXIT trap set at the start of a `;` / `&&` command list running before the rest of the list when shell output minimization is on ([#23554](https://github.com/can1357/oh-my-pi/issues/23554), [#23741](https://github.com/can1357/oh-my-pi/pull/23741) by [@woustachemaxd](https://github.com/woustachemaxd)).
 

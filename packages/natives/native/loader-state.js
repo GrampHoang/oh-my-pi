@@ -342,13 +342,13 @@ function isSafeEmbeddedAddonFilename(filename) {
 
 /**
  * Embedded addons extract to `<targetDir>/embedded-<hash>/<filename>`, where
- * `hash` is the manifest's build-time content hash. A path only ever receives
- * the bytes of its own build, and a file appears there only through an atomic
- * rename, so its presence at the expected size identifies it. Two builds of
- * one version never share a path, so a rebuild with a same-size addon, an
- * interrupted extraction, or two builds extracting at once cannot leave one
- * build loading the other's addon. Hashing the 100+ MB file at startup is
- * never needed.
+ * `hash` is the manifest's build-time content hash. New extractions verify
+ * the decompressed bytes and the bytes written to the temp file against that
+ * hash, fsync the temp file, then publish by atomic rename. If rename loses
+ * to another process, the existing file is accepted only when its hash
+ * matches. Reuse checks only the file size to avoid rereading the 100+ MB
+ * addon on every startup. Different builds of the same version never share
+ * an extraction path.
  */
 const EMBEDDED_ADDON_DIR_PREFIX = "embedded-";
 
@@ -363,6 +363,45 @@ function isEmbeddedAddonFileCurrent(targetPath, file) {
 	} catch (err) {
 		if (err && err.code === "ENOENT") return false;
 		throw err;
+	}
+}
+
+/**
+ * Manifest hashes are lowercase hex and may omit leading zeros. Compare as
+ * integers so a 16-digit padded digest and a shorter `toString(16)` form of
+ * the same xxHash64 still match.
+ * @param {string} expectedHash
+ * @param {bigint} actual
+ */
+function embeddedAddonHashEquals(expectedHash, actual) {
+	return actual === BigInt(`0x${expectedHash}`);
+}
+
+/**
+ * @param {string} filename
+ * @param {string} expectedHash
+ * @param {NodeJS.ArrayBufferView} content
+ */
+function assertEmbeddedAddonHash(filename, expectedHash, content) {
+	const actual = Bun.hash.xxHash64(content);
+	if (!embeddedAddonHashEquals(expectedHash, actual)) {
+		throw new Error(
+			`Embedded addon hash mismatch for ${filename}: expected ${expectedHash}, got ${actual.toString(16).padStart(16, "0")}`,
+		);
+	}
+}
+
+/**
+ * Flush `filePath` to disk before it is published. `r+` is required on
+ * Windows, where `fsync` of a read-only descriptor can fail.
+ * @param {string} filePath
+ */
+function fsyncEmbeddedAddonFile(filePath) {
+	const fd = fs.openSync(filePath, "r+");
+	try {
+		fs.fsyncSync(fd);
+	} finally {
+		fs.closeSync(fd);
 	}
 }
 
@@ -387,11 +426,13 @@ function clearQuarantine(filePath) {
 	}
 }
 
-function writeEmbeddedAddonFile(targetPath, content) {
+function writeEmbeddedAddonFile(targetPath, content, file) {
 	const tempPath = `${targetPath}.tmp.${process.pid}.${Date.now()}`;
 	try {
 		fs.writeFileSync(tempPath, content, { mode: 0o755 });
 		clearQuarantine(tempPath);
+		fsyncEmbeddedAddonFile(tempPath);
+		assertEmbeddedAddonHash(file.filename, file.hash, fs.readFileSync(tempPath));
 		fs.renameSync(tempPath, targetPath);
 	} catch (err) {
 		try {
@@ -434,12 +475,18 @@ export function extractEmbeddedAddon({ file, targetDir }) {
 	if (content.length !== file.size) {
 		throw new Error(`Embedded addon size mismatch for ${file.filename}: expected ${file.size}, got ${content.length}`);
 	}
+	assertEmbeddedAddonHash(file.filename, file.hash, content);
 	try {
-		writeEmbeddedAddonFile(targetPath, content);
+		writeEmbeddedAddonFile(targetPath, content, file);
 	} catch (err) {
 		// Another process published the same build first; on Windows the
 		// rename then fails because that process has the file loaded.
-		if (isEmbeddedAddonFileCurrent(targetPath, file)) return null;
+		// Size alone is not enough: a same-size winner with the wrong bytes
+		// must not be treated as this build.
+		if (isEmbeddedAddonFileCurrent(targetPath, file)) {
+			assertEmbeddedAddonHash(file.filename, file.hash, fs.readFileSync(targetPath));
+			return null;
+		}
 		throw err;
 	}
 	return targetPath;
