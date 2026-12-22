@@ -272,7 +272,38 @@ export const cfgImagesDescribeForTextModels = register({
 		group: "Vision",
 		label: "Describe Images for Text Models",
 		description:
-			"When an image is attached to a model without vision support, save it under local:// and inject a description from a vision-capable model instead of dropping it",
+			"When an image is attached to a model without vision support, save it under local:// and inject a description from a vision-capable model instead of dropping it. Prefer images.fallbackRouting for which model may be billed.",
+	},
+});
+
+export const cfgImagesFallbackRouting = register({
+	id: "images.fallbackRouting",
+	type: "enum",
+	values: ["configured", "ask", "auto"] as const,
+	default: "configured",
+	ui: {
+		tab: "model",
+		group: "Vision",
+		label: "Image Fallback Routing",
+		description:
+			"Which model may describe attachments or answer read ?q= when the active model cannot see images. Configured uses only the vision role, default role, and active model. Ask confirms a catalog fallback in the TUI and refuses when there is no UI. Auto searches allowed vision models and bills the cheapest.",
+		options: [
+			{
+				value: "configured",
+				label: "Configured Models Only",
+				description: "Vision role, default role, and active model. Never bill an unchosen model.",
+			},
+			{
+				value: "ask",
+				label: "Ask Before Fallback",
+				description: "Confirm in the TUI before billing a model you did not choose. Headless sessions refuse.",
+			},
+			{
+				value: "auto",
+				label: "Auto",
+				description: "Search allowed vision models and use the cheapest, possibly on another provider.",
+			},
+		],
 	},
 });
 

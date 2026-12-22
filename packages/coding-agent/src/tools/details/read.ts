@@ -32,6 +32,8 @@ export interface ReadToolDetails {
 	url?: string;
 	finalUrl?: string;
 	contentType?: string;
+	/** `provider/id` of the vision model billed for a `?q=` image question. */
+	model?: string;
 	method?: string;
 	notes?: string[];
 	meta?: OutputMeta;

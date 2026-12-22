@@ -5520,6 +5520,13 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			sessionId: sessionManager.getSessionId(),
 			costGate: currentCostGate(),
 			usageLedger: sessionManager,
+			fallbackConsent: {
+				hasUI: options.hasUI === true,
+				confirm: toolContextStore.getContext().ui
+					? (title, message) => toolContextStore.getContext().ui!.confirm(title, message)
+					: undefined,
+				notify: message => session?.emitNotice("info", message, "image-vision"),
+			},
 		}));
 		// One transform per conversation: the date/cwd reminder remembers what each
 		// conversation was sent, so the main loop and every advisor get their own.

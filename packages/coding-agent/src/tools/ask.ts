@@ -552,6 +552,15 @@ export class AskTool implements AgentTool<typeof askSchema, AskToolDetails>, Fil
 						sessionId: this.session.getSessionId?.() ?? undefined,
 						costGate: this.session.costGate,
 						usageLedger: this.session.sessionManager,
+						fallbackConsent: {
+							hasUI: this.session.hasUI === true,
+							confirm: this.session.getToolContext?.()?.ui
+								? (title, message) => this.session.getToolContext!()!.ui!.confirm(title, message)
+								: undefined,
+							notify: this.session.getToolContext?.()?.ui
+								? message => this.session.getToolContext!()!.ui!.notify(message)
+								: undefined,
+						},
 					},
 					signal,
 				);

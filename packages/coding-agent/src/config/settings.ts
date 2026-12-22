@@ -3482,6 +3482,35 @@ export class Settings {
 		delete raw["inspect_image.mode"];
 		delete raw["inspect_image.timeoutMs"];
 
+		// images.questionRouting / images.describeForTextModels map onto
+		// images.fallbackRouting when the new key is unset. An explicit new
+		// value wins. `active` and `describeForTextModels: false` stay on the
+		// legacy keys so question-only and describe-off configs keep working.
+		const imagesAfterLegacy = isRecord(raw.images) ? (raw.images as Record<string, unknown>) : undefined;
+		const fallbackRoutingSet =
+			typeof imagesAfterLegacy?.fallbackRouting === "string" || typeof raw["images.fallbackRouting"] === "string";
+		if (!fallbackRoutingSet) {
+			const legacyQuestionRouting =
+				typeof imagesAfterLegacy?.questionRouting === "string"
+					? imagesAfterLegacy.questionRouting
+					: typeof raw["images.questionRouting"] === "string"
+						? raw["images.questionRouting"]
+						: undefined;
+			const legacyDescribe =
+				typeof imagesAfterLegacy?.describeForTextModels === "boolean"
+					? imagesAfterLegacy.describeForTextModels
+					: typeof raw["images.describeForTextModels"] === "boolean"
+						? raw["images.describeForTextModels"]
+						: undefined;
+			let mapped: "auto" | undefined;
+			if (legacyQuestionRouting === "auto") mapped = "auto";
+			else if (legacyDescribe === true) mapped = "auto";
+			if (mapped) {
+				if (!isRecord(raw.images)) raw.images = {};
+				(raw.images as Record<string, unknown>).fallbackRouting = mapped;
+			}
+		}
+
 		const taskObj = raw.task as Record<string, unknown> | undefined;
 		const isolationObj = taskObj?.isolation as Record<string, unknown> | undefined;
 

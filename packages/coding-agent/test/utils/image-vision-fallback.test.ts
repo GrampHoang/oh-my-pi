@@ -88,7 +88,11 @@ afterEach(async () => {
 	await artifacts.remove();
 });
 
-function makeDeps(available: Model<Api>[], completeImpl: typeof completeSimple, settings = Settings.isolated()) {
+function makeDeps(
+	available: Model<Api>[],
+	completeImpl: typeof completeSimple,
+	settings = Settings.isolated({ "images.fallbackRouting": "auto" }),
+) {
 	const deps: DescribeAttachedImagesDeps = {
 		activeModel: textModel,
 		modelRegistry: {
@@ -123,7 +127,9 @@ describe("describeAttachedImagesForTextModel", () => {
 		const [block, ...rest] = await describeAttachedImagesForTextModel([TINY], deps);
 
 		expect(rest).toEqual([]);
-		expect(block!.text).toMatch(/^<image path="local:\/\/[^"]+\.png">\nA man holding a red balloon\.\n<\/image>$/);
+		expect(block!.text).toMatch(
+			/^<image path="local:\/\/[^"]+\.png" model="openai\/gpt-4o">\nA man holding a red balloon\.\n<\/image>$/,
+		);
 		expect(stub.calls).toHaveLength(1);
 		expect(await savedImage(block!.text)).toBe(TINY_PNG_BASE64);
 	});
@@ -168,9 +174,15 @@ describe("describeAttachedImagesForTextModel", () => {
 	it.each([
 		[
 			"the cheaper available vision model instead of catalog order",
-			[textModel, { ...visionModel, id: "unpriced-vision", cost: ZERO_COST }, visionModel, cheaperVisionModel],
-			{},
+			[textModel, visionModel, cheaperVisionModel],
+			{ "images.fallbackRouting": "auto" },
 			{ id: "gpt-4o-mini" },
+		],
+		[
+			"a zero-cost local vision model over a paid one listed after it",
+			[textModel, { ...visionModel, id: "unpriced-vision", cost: ZERO_COST }, visionModel, cheaperVisionModel],
+			{ "images.fallbackRouting": "auto" },
+			{ id: "unpriced-vision" },
 		],
 		[
 			"a declared free vision model over a paid one listed after it",
@@ -179,7 +191,7 @@ describe("describeAttachedImagesForTextModel", () => {
 				{ ...visionModel, id: "free-vision", pricingStatus: "free" as const, cost: ZERO_COST },
 				cheaperVisionModel,
 			],
-			{},
+			{ "images.fallbackRouting": "auto" },
 			{ id: "free-vision" },
 		],
 		[
@@ -191,7 +203,11 @@ describe("describeAttachedImagesForTextModel", () => {
 		[
 			"the active model's provider in offline mode, over the vision role",
 			[textModel, elsewhere, visionModel],
-			{ "models.offline": true, modelRoles: { vision: "elsewhere/elsewhere-vision" } },
+			{
+				"models.offline": true,
+				"images.fallbackRouting": "auto",
+				modelRoles: { vision: "elsewhere/elsewhere-vision" },
+			},
 			{ provider: "openai", id: "gpt-4o" },
 		],
 	])("chooses %s", async (_name, available, settings, expected) => {
@@ -202,18 +218,23 @@ describe("describeAttachedImagesForTextModel", () => {
 	});
 
 	it.each([
-		["no vision model is available", [textModel], {}, "No vision-capable model"],
+		[
+			"no vision model is available",
+			[textModel],
+			{ "images.fallbackRouting": "auto" },
+			"None of the models you chose",
+		],
 		[
 			"the only image model is a wire-stripped completions model",
 			[proxyModel({ stripImageInput: true })],
 			{},
-			"No vision-capable model",
+			"None of the models you chose",
 		],
 		// The note names the provider offline mode holds the session to.
 		[
 			"offline mode leaves only another provider's vision model",
 			[textModel, { ...visionModel, provider: "elsewhere" }],
-			{ "models.offline": true },
+			{ "models.offline": true, "images.fallbackRouting": "auto" },
 			"openai",
 		],
 	])("saves the image but emits a note when %s", async (_name, available, settings, note) => {
@@ -264,7 +285,7 @@ describe("ImageDescriptions", () => {
 		const stripped = await transform(context, proxyModel({ stripImageInput: true }));
 		expect(stripped.messages[0]?.content).toEqual([
 			{ type: "text", text: "what is this?" },
-			{ type: "text", text: expect.stringContaining("No vision-capable model") },
+			{ type: "text", text: expect.stringContaining("None of the models you chose") },
 		]);
 		expect(await transform(context, proxyModel({ stripImageInput: false }))).toBe(context);
 		expect(stub.calls).toHaveLength(0);
@@ -426,10 +447,10 @@ describe("ImageDescriptions", () => {
 		epoch++;
 		const described = await transform(imageContext(), textModel);
 
-		expect(shown(held)).toContain("No vision-capable model");
+		expect(shown(held)).toContain("None of the models you chose");
 		expect(late).toHaveLength(1);
 		expect(late[0]).toContain("A red pixel.");
-		expect(shown(unavailable)).toContain("No vision-capable model");
+		expect(shown(unavailable)).toContain("None of the models you chose");
 		expect(shown(described)).toContain("A red pixel.");
 		expect(stub.calls).toHaveLength(1);
 	});

@@ -11,6 +11,7 @@
 
 ### Changed
 
+- Image attachments and `read <image>?q=` now stay on the models you chose unless you set `images.fallbackRouting` to `ask` or `auto`; unchosen vision models are no longer billed by default ([#23759](https://github.com/can1357/oh-my-pi/issues/23759)).
 - Changed the `advisor` role to try its own model preferences before the `slow` chain when no advisor or slow role is configured, so Claude-only logins review with a different model than the default
 - In Tern, interactive (`pty`) commands open in a compact terminal floating at the top of the pane instead of a sheet covering the chat.
 - In Tern, `/btw` answers now look like mid-turn asides, open and minimized, and their text and code blocks select and copy like the agent's own replies. Right-click the question for the side chat's own actions.
@@ -18,6 +19,8 @@
 
 ### Fixed
 
+- `read <image>?q=` now picks the cheapest allowed vision model in `auto` mode, matching attachment descriptions, instead of the first catalog row ([#23759](https://github.com/can1357/oh-my-pi/issues/23759)).
+- Image description blocks, `read` details, and TUI notices now name the billed `provider/id` ([#23759](https://github.com/can1357/oh-my-pi/issues/23759)).
 - In Tern, mid-turn asides no longer show a "/btw answer ready" message when they finish.
 - `/usage` now shows how far a window past its limit is used (for example, `107% used` in red) instead of `0% free` or `100%`.
 - Opening a folder that came with its own `.git` (an unpacked archive, a shared drive) no longer runs commands set in that repository's git config ([#23864](https://github.com/can1357/oh-my-pi/issues/23864)).

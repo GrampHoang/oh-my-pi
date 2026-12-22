@@ -146,6 +146,7 @@ describe("read image questions", () => {
 			path: `${imagePath}?q=What text is visible?`,
 		});
 		expect(result.content).toEqual([{ type: "text", text: "Detected text: Settings" }]);
+		expect(result.details?.model).toBe("openai/gpt-4o");
 		expect(stub.calls).toHaveLength(1);
 		const parts = sentParts(stub.calls);
 		expect(parts[0]?.type).toBe("image");
@@ -241,7 +242,11 @@ describe("read image questions", () => {
 
 	it.each<[string, SessionOptions, RegExp]>([
 		["image submission is disabled", { settings: { "images.blockImages": true } }, /Image submission is disabled/],
-		["the registry holds only text-only models", { vision: textOnlyModel }, /does not support image input/],
+		[
+			"the registry holds only text-only models",
+			{ vision: textOnlyModel },
+			/vision capabilities|does not support image input/,
+		],
 		[
 			"active-only routing would cross providers",
 			{

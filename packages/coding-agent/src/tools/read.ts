@@ -75,6 +75,7 @@ import {
 	MAX_IMAGE_INPUT_BYTES,
 	webpExclusionForModel,
 } from "../utils/image-input";
+import { resolveImageQuestionRouting } from "../utils/image-fallback-routing";
 import { askImageQuestion, resolveImageQuestionModel } from "../utils/image-question";
 import { CONVERTIBLE_EXTENSIONS, convertFileWithMarkit } from "../utils/markit";
 import { isSampleProfilePath, renderSampleProfile } from "../utils/sample-profile";
@@ -220,7 +221,6 @@ import { toolResult } from "./tool-result";
 
 import {
 	cfgFetchEnabled,
-	cfgImagesQuestionRouting,
 	cfgReadDefaultLimit,
 	cfgReadRenderMarkdown,
 	cfgReadSummarizeEnabled,
@@ -2035,6 +2035,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 		question?: string;
 		questionPath?: string;
 		signal?: AbortSignal;
+		toolContext?: AgentToolContext;
 	}): Promise<{ content: Array<TextContent | ImageContent>; details: ReadToolDetails; sourcePath: string }> {
 		const { readPath, absolutePath, mimeType, imageMetadata, fileSize, imageKind, question, questionPath, signal } =
 			options;
@@ -2056,7 +2057,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 						: "- Alpha: unknown",
 			];
 			// Under `images.questionRouting: active` a text-only active model cannot answer `?q=` either.
-			if (cfgImagesQuestionRouting.get(this.session.settings) !== "active") {
+			if (resolveImageQuestionRouting(this.session.settings) !== "active") {
 				metadataLines.push(
 					"",
 					`To analyze the image, read \`${imageQuestionPath}?q=<question>\` — the question is answered by a vision model and returned as text.`,
@@ -2070,7 +2071,15 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 			throw new ToolError(`Image file too large: ${sizeStr} exceeds ${maxStr} limit.`);
 		}
 		try {
-			const resolved = question ? resolveImageQuestionModel(this.session) : undefined;
+			const resolved = question
+				? await resolveImageQuestionModel(this.session, {
+						hasUI: options.toolContext?.hasUI === true || this.session.hasUI === true,
+						confirm: options.toolContext?.ui
+							? (title, message) => options.toolContext!.ui!.confirm(title, message)
+							: undefined,
+						notify: options.toolContext?.ui ? message => options.toolContext!.ui!.notify(message) : undefined,
+					})
+				: undefined;
 			const imageLoadOptions = {
 				path: readPath,
 				cwd: this.session.cwd,
@@ -2105,7 +2114,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 				);
 				return {
 					content: [{ type: "text", text: answer.text }],
-					details: { resolvedPath: absolutePath, contentType: imageInput.mimeType },
+					details: { resolvedPath: absolutePath, contentType: imageInput.mimeType, model: answer.model },
 					sourcePath: imageInput.resolvedPath,
 				};
 			}
@@ -3055,6 +3064,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 				question,
 				questionPath: questionPath ?? `${resolvedDisplayPath}:img`,
 				signal,
+				toolContext,
 			}));
 		} else if (mimeType) {
 			({ content, details, sourcePath } = await this.#loadImageContent({
@@ -3066,6 +3076,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 				question,
 				questionPath,
 				signal,
+				toolContext,
 			}));
 		} else if (heifMimeType) {
 			({ content, details, sourcePath } = await this.#loadImageContent({
@@ -3078,6 +3089,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 				question,
 				questionPath,
 				signal,
+				toolContext,
 			}));
 		} else if (transcodedMimeType) {
 			({ content, details, sourcePath } = await this.#loadImageContent({
@@ -3090,6 +3102,7 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 				question,
 				questionPath,
 				signal,
+				toolContext,
 			}));
 		} else if (question !== undefined) {
 			throw new ToolError(IMAGE_QUESTION_SELECTOR_ERROR);
