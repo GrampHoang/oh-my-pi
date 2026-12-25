@@ -4,16 +4,16 @@ class "xai" {
 	// Grok's reasoning-effort dial is lineage, not a host contract: api.x.ai
 	// answers 400 to an effort field on every reasoning Grok except grok-3-mini,
 	// 4.3 through 4.7 and the multi-agent SKUs, which serve low/medium/high
-	// (4.6, 4.7 and multi-agent add xhigh). Every host relaying Grok, a custom
-	// gateway included, inherits it.
+	// (4.6, 4.7 and multi-agent add xhigh). The conservative omit is scoped to
+	// first-party xAI and bundled OpenAI-wire aggregators that relay that 400;
+	// an unknown custom gateway keeps the Responses default so ids such as
+	// `grok`, `grok-3` and `grok-4` can still offer an effort ladder (#24390).
 	family "grok" {
 		reasoning-effort-map {
 			minimal "low"
 			xhigh "high"
 			max "high"
 		}
-		omit-reasoning-effort #true
-		supports-reasoning-effort #false
 		// Revisions also match vendor spellings such as `grok-4-3`.
 		revision ">=4.3 <4.20" {
 			omit-reasoning-effort #false
@@ -39,6 +39,18 @@ class "xai" {
 		// residue: dial-less rows the revision range admits (reasoning-suffixed
 		// SKUs, grok-build, grok-code-fast, composer).
 		models "*reasoning" "*grok-build*" "*grok-code-fast*" "*composer*" {
+			omit-reasoning-effort #true
+			supports-reasoning-effort #false
+		}
+	}
+	// Census: api.x.ai 400s on reasoning.effort off the allowlist. These bundled
+	// OpenAI-wire hosts currently inherit that omit on dial-less Grok SKUs.
+	// priority=-1 so lineage opt-ins (revision/glob) still win on the same hosts.
+	// URL-keyed api.x.ai detection in resolve.ts still covers a custom provider
+	// pointed at the first-party endpoint; models.yml compat still wins last.
+	on "aimlapi" "commandcode" "github-copilot" "google-vertex" "kilo" "nanogpt" \
+		"opencode-go" "opencode-zen" "openrouter" "venice" "xai" "xai-oauth" "zenmux" {
+		family "grok" priority=-1 {
 			omit-reasoning-effort #true
 			supports-reasoning-effort #false
 		}

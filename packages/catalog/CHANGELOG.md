@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- Custom `models.yml` Grok ids such as `grok`, `grok-3`, and `grok-4` on `openai-responses` keep selectable reasoning-effort levels and send `reasoning.effort` unless the model opts out ([#24390](https://github.com/can1357/oh-my-pi/issues/24390) by [@GrampHoang](https://github.com/GrampHoang)).
 - Added Devin plan-status ACU usage fields to the bundled Devin protocol schema ([#22677](https://github.com/can1357/oh-my-pi/pull/22677) by [@DusKing1](https://github.com/DusKing1)).
 
 ## [19.8.14] - 2026-12-24
